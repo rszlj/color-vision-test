@@ -53,7 +53,8 @@ const server = http.createServer((req, res) => {
     const contentType = MIME[ext] || 'application/octet-stream';
     res.writeHead(200, {
       'Content-Type': contentType,
-      'Cache-Control': ext === '.jpg' || ext === '.png' ? 'public, max-age=86400' : 'no-cache'
+      'Content-Length': stat.size,
+      'Cache-Control': ext === '.jpg' || ext === '.png' ? 'public, max-age=604800, immutable' : 'no-cache'
     });
     fs.createReadStream(filePath).pipe(res);
   });

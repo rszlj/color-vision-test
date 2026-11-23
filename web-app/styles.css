@@ -277,7 +277,8 @@ html, body {
 .plate-frame {
   position: relative;
   width: 100%;
-  background: #ffffff;
+  min-height: 96px;
+  background: #f1f5f9;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -290,7 +291,40 @@ html, body {
   width: 100%;
   height: auto;
   background: #ffffff;
-  transition: filter 0.2s ease;
+  transition: filter 0.2s ease, opacity 0.18s ease;
+}
+
+.plate-frame .img-retry-tip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(241, 245, 249, 0.94);
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  padding: 10px;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.offline-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 8px;
+}
+
+.offline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 /* Precision bottom-left cover that tightly hugs the original Excel sticker without occluding digits */

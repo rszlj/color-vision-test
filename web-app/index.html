@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>驾考色弱图谱速记 · 俞自萍五/六版去重版</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -209,9 +210,23 @@
         </div>
         <div id="confusableList" class="confusable-list"></div>
 
-        <!-- Data backup / Reset -->
+        <!-- Data backup / Offline Cache / Reset -->
         <div class="data-card">
-          <h3>数据与去重说明</h3>
+          <h3>离线极速缓存（推荐手机开启）</h3>
+          <p class="muted small">
+            把全部 96 张瘦身图谱（仅约 5.1 MB）提前缓存在手机本地，之后切换任何图谱均 <strong>0 延迟秒开</strong>，在车管所没信号也能离线刷题。
+          </p>
+          <div class="offline-box">
+            <div class="offline-row">
+              <span id="offlineCacheStatus" class="small" style="font-weight:700;">正在检测离线缓存...</span>
+              <button class="btn-primary" id="cacheAllImagesBtn" style="padding:8px 14px; font-size:0.84rem;">一键缓存全部 96 张</button>
+            </div>
+            <div class="progress-bar-lg hidden" id="offlineProgressWrap" style="margin:10px 0 0; height:8px;">
+              <div class="progress-bar-fill" id="offlineProgressFill" style="width:0%"></div>
+            </div>
+          </div>
+
+          <h3 style="margin-top:18px;">数据与去重说明</h3>
           <p class="muted small">
             本应用整合了俞自萍第五版（65张）与第六版（48张），经逐张视觉比对去除了 <strong>17 张完全重复的同源图谱</strong>（优先保留清晰度更高的第六版扫描图并标注“五/六版共有”），同时修正了原答案表中的 2 处 Excel 日期误转（5版P12 应为 <code>2/9</code>、6版P39 应为 <code>5/8</code>），共计 <strong>96 张</strong>独立图谱。所有记忆进度与自建口诀均保存在本机浏览器中。
           </p>

@@ -1,0 +1,10 @@
+{
+  "name": "驾考色弱图谱速记 · 俞自萍五/六版",
+  "short_name": "色弱速记",
+  "description": "驾考体检色弱测试图谱去重记忆与模拟测试（俞自萍第5/6版，96张）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#2563eb"
+}

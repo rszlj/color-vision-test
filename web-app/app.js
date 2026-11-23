@@ -99,6 +99,62 @@
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
   }
 
+  // Silently preload upcoming plate images so switching cards feels instant
+  const preloadedSet = new Set();
+  function preloadPlates(list, startIndex, count) {
+    if (!Array.isArray(list)) return;
+    const end = Math.min(list.length, startIndex + (count || 3));
+    for (let i = startIndex; i < end; i++) {
+      const p = list[i];
+      if (p && p.image && !preloadedSet.has(p.image)) {
+        preloadedSet.add(p.image);
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = p.image;
+      }
+    }
+  }
+
+  // Auto-retry failed image loads (helps on slow or flaky mobile networks)
+  function attachImgRetry(container) {
+    if (!container) return;
+    container.querySelectorAll('img.plate-img').forEach(img => {
+      const baseSrc = img.getAttribute('src');
+      if (!baseSrc) return;
+      let attempts = 0;
+      const delays = [600, 1500, 3000];
+
+      const retryLoad = () => {
+        const frame = img.closest('.plate-frame');
+        if (frame) {
+          const tip = frame.querySelector('.img-retry-tip');
+          if (tip) tip.remove();
+        }
+        img.src = `${baseSrc}${baseSrc.includes('?') ? '&' : '?'}r=${Date.now()}`;
+      };
+
+      img.addEventListener('error', () => {
+        if (attempts < delays.length) {
+          const wait = delays[attempts++];
+          setTimeout(retryLoad, wait);
+        } else {
+          const frame = img.closest('.plate-frame');
+          if (frame && !frame.querySelector('.img-retry-tip')) {
+            const tip = document.createElement('div');
+            tip.className = 'img-retry-tip';
+            tip.textContent = '网络抖动加载失败\n点此重新加载';
+            tip.addEventListener('click', e => {
+              e.stopPropagation();
+              attempts = 0;
+              retryLoad();
+            });
+            frame.appendChild(tip);
+          }
+        }
+      });
+    });
+  }
+
   function editionBadgesHtml(plate) {
     const parts = [];
     if (plate.editionGroup === 'both') {
@@ -396,6 +452,9 @@
         renderFlashcard();
       }
     });
+
+    attachImgRetry(stage);
+    preloadPlates(flashQueue, flashIndex + 1, 3);
   }
 
   function rateCurrentFlashcard(rating) {
@@ -721,6 +780,9 @@
         loadQuizQuestion();
       });
     }
+
+    attachImgRetry(runEl);
+    preloadPlates(s.questions, s.index + 1, 3);
   }
 
   function finishQuiz() {
@@ -861,7 +923,7 @@
       return `
         <article class="plate-tile" data-gidx="${idx}">
           <div class="plate-frame">
-            <img class="plate-img" src="${p.image}" alt="${galleryHideAnswers ? '测试图谱' : escapeHtml(p.answer)}" loading="lazy" />
+            <img class="plate-img" src="${p.image}" alt="${galleryHideAnswers ? '测试图谱' : escapeHtml(p.answer)}" loading="lazy" decoding="async" />
             <div class="corner-mask ${galleryHideAnswers ? '' : 'gallery-answer'}">
               ${galleryHideAnswers ? '点击核对' : escapeHtml(p.answer)}
             </div>
@@ -881,6 +943,8 @@
         openStudyModal(lastFilteredGallery, idx);
       });
     });
+
+    attachImgRetry(grid);
   }
 
   document.querySelectorAll('#galleryFilterChips .chip').forEach(chip => {
@@ -952,7 +1016,7 @@
             ${members.map((p, idx) => `
               <div class="plate-tile" data-trap-group="${g.id}" data-trap-idx="${idx}">
                 <div class="plate-frame">
-                  <img class="plate-img" src="${p.image}" alt="${escapeHtml(p.answer)}" loading="lazy" />
+                  <img class="plate-img" src="${p.image}" alt="${escapeHtml(p.answer)}" loading="lazy" decoding="async" />
                   <div class="corner-mask gallery-answer">${escapeHtml(p.answer)}</div>
                 </div>
                 <div class="tile-footer">
@@ -974,6 +1038,9 @@
         openStudyModal(members, idx);
       });
     });
+
+    attachImgRetry(listEl);
+    updateOfflineCacheStatus();
   }
 
   // Export / Import / Reset
@@ -1150,6 +1217,9 @@
     }, () => {
       if (modalIndex > 0) { modalIndex--; modalFilter = 'none'; renderStudyModal(); }
     });
+
+    attachImgRetry(body);
+    preloadPlates(modalList, modalIndex + 1, 2);
   }
 
   document.getElementById('closeModalBtn').addEventListener('click', closeStudyModal);
@@ -1208,6 +1278,105 @@
       }
     }
   });
+
+  // ==================== Offline Cache (Service Worker) ====================
+  const IMG_CACHE_NAME = 'color-vision-imgs-v2';
+  let isPrecaching = false;
+
+  async function updateOfflineCacheStatus() {
+    const statusEl = document.getElementById('offlineCacheStatus');
+    const btnEl = document.getElementById('cacheAllImagesBtn');
+    if (!statusEl || !btnEl) return;
+
+    if (!('caches' in window) || window.location.protocol === 'file:') {
+      statusEl.textContent = '当前为本地文件模式（无需网络缓存）';
+      btnEl.classList.add('hidden');
+      return;
+    }
+    try {
+      const cache = await caches.open(IMG_CACHE_NAME);
+      const keys = await cache.keys();
+      const count = Math.min(keys.length, PLATES.length);
+      if (count >= PLATES.length) {
+        statusEl.textContent = `✓ 已全部离线缓存 (${PLATES.length}/${PLATES.length} 张，断网也能秒开)`;
+        btnEl.textContent = '重新校验缓存';
+      } else {
+        statusEl.textContent = `已离线缓存 ${count} / ${PLATES.length} 张`;
+        btnEl.textContent = `一键缓存剩余 ${PLATES.length - count} 张`;
+      }
+    } catch (_) {
+      statusEl.textContent = '支持离线缓存（点击右侧一键下载）';
+    }
+  }
+
+  async function cacheAllPlatesOffline() {
+    if (isPrecaching) return;
+    if (!('caches' in window) || window.location.protocol === 'file:') {
+      showToast('当前环境不支持离线缓存');
+      return;
+    }
+    isPrecaching = true;
+    const btnEl = document.getElementById('cacheAllImagesBtn');
+    const statusEl = document.getElementById('offlineCacheStatus');
+    const progWrap = document.getElementById('offlineProgressWrap');
+    const progFill = document.getElementById('offlineProgressFill');
+    btnEl.disabled = true;
+    btnEl.textContent = '缓存中...';
+    progWrap.classList.remove('hidden');
+
+    try {
+      const cache = await caches.open(IMG_CACHE_NAME);
+      let done = 0;
+      let failed = 0;
+      const queue = PLATES.map(p => new URL(p.image, window.location.href).href);
+
+      const worker = async () => {
+        while (queue.length) {
+          const url = queue.shift();
+          try {
+            const exists = await cache.match(url);
+            if (!exists) {
+              const resp = await fetch(url);
+              if (resp && resp.ok) {
+                await cache.put(url, resp);
+              } else {
+                failed++;
+              }
+            }
+          } catch (_) {
+            failed++;
+          }
+          done++;
+          const pct = Math.round((done / PLATES.length) * 100);
+          progFill.style.width = `${pct}%`;
+          statusEl.textContent = `正在缓存 ${done} / ${PLATES.length} 张 (${pct}%)`;
+        }
+      };
+
+      // 4 concurrent workers to stay fast without overwhelming mobile/GitHub Pages
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      if (failed === 0) {
+        showToast('全部 96 张图谱已缓存到本机，后续秒开！');
+      } else {
+        showToast(`已缓存 ${PLATES.length - failed} 张，${failed} 张失败，可再次点击补全`);
+      }
+    } finally {
+      isPrecaching = false;
+      btnEl.disabled = false;
+      updateOfflineCacheStatus();
+    }
+  }
+
+  const cacheBtn = document.getElementById('cacheAllImagesBtn');
+  if (cacheBtn) {
+    cacheBtn.addEventListener('click', cacheAllPlatesOffline);
+  }
+
+  if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 
   // ==================== Init ====================
   updateGlobalCounters();
