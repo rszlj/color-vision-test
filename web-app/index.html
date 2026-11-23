@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563EB" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>驾考色弱图谱速记 · 俞自萍五/六版去重版</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- SVG Color-Assist Filters for Color-Weakness Visualization (works offline & on mobile) -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- 红绿分离：将红绿差值强烈映射到高可见度蓝色与亮度，红绿色弱可直观看见隐藏数字/动物 -->
+      <filter id="filter-rg-split" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="
+          1.4 -0.9  0.0  0  0.15
+         -0.4  1.2  0.2  0  0.05
+          1.8 -1.8  0.5  0  0.35
+          0    0    0    1  0
+        " />
+      </filter>
+      <!-- 绿红反差：强化绿色图案在红/橙底上的深浅差异 -->
+      <filter id="filter-gr-boost" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="
+         -0.6  1.8  0.0  0  0.05
+          0.2  1.1 -0.2  0  0.0
+         -1.5  2.0  0.6  0  0.25
+          0    0    0    1  0
+        " />
+      </filter>
+      <!-- 极速显影：色相强偏移 + 高对比，适合粉黄/浅绿低对比图 -->
+      <filter id="filter-high-reveal" color-interpolation-filters="sRGB">
+        <feColorMatrix type="hueRotate" values="135" />
+        <feComponentTransfer>
+          <feFuncR type="linear" slope="1.7" intercept="-0.35" />
+          <feFuncG type="linear" slope="1.7" intercept="-0.35" />
+          <feFuncB type="linear" slope="1.7" intercept="-0.35" />
+        </feComponentTransfer>
+      </filter>
+    </defs>
+  </svg>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">眼</div>
+          <div>
+            <h1 class="brand-title">驾考色弱速记</h1>
+            <p class="brand-sub">俞自萍 5/6 版去重 · 共 96 张</p>
+          </div>
+        </div>
+
+        <!-- Desktop Nav -->
+        <nav class="desktop-nav" aria-label="主导航">
+          <button class="nav-btn active" data-tab="flashcard">闪卡速记</button>
+          <button class="nav-btn" data-tab="quiz">模拟体检</button>
+          <button class="nav-btn" data-tab="gallery">图谱背诵</button>
+          <button class="nav-btn" data-tab="traps">易混对比</button>
+        </nav>
+
+        <div class="header-stat" id="headerProgressPill" title="点击查看进度统计">
+          <span class="dot-ok"></span>
+          <span id="headerMasteredText">已熟记 0/96</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="main-content">
+      <!-- ==================== TAB 1: 闪卡记忆 ==================== -->
+      <section id="tab-flashcard" class="tab-panel active">
+        <div class="deck-bar">
+          <div class="deck-scroll" id="flashDeckChips">
+            <button class="chip active" data-deck="smart">智能待背</button>
+            <button class="chip" data-deck="both">五/六版共有(17)</button>
+            <button class="chip" data-deck="mistakes">错题本(<span id="deckMistakeCount">0</span>)</button>
+            <button class="chip" data-deck="hard">困难图(38)</button>
+            <button class="chip" data-deck="number">数字(50)</button>
+            <button class="chip" data-deck="shape">图形(21)</button>
+            <button class="chip" data-deck="animal">动物物品(20)</button>
+            <button class="chip" data-deck="color">单色(5)</button>
+            <button class="chip" data-deck="all">全部96张</button>
+          </div>
+          <div class="deck-meta">
+            <span id="flashQueueInfo">第 1 / 96 张</span>
+            <label class="mini-toggle">
+              <input type="checkbox" id="flashShuffleToggle" checked />
+              <span>乱序</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="flashcard-stage" id="flashcardStage">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 模拟体检测试 ==================== -->
+      <section id="tab-quiz" class="tab-panel">
+        <div id="quizSetupView" class="quiz-setup-card">
+          <div class="section-head">
+            <h2>驾考模拟体检</h2>
+            <p class="muted">按真实车管所体检节奏训练：随机抽图、遮挡角落答案、限时快速反应</p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">1. 抽题范围</label>
+            <div class="pill-grid" id="quizScopeGroup">
+              <button class="select-pill active" data-value="all">全部去重 (96张)</button>
+              <button class="select-pill" data-value="both">五/六版共有高频 (17张)</button>
+              <button class="select-pill" data-value="v6">第六版全套 (48张)</button>
+              <button class="select-pill" data-value="v5">第五版全套 (65张)</button>
+              <button class="select-pill" data-value="hard">困难易混专攻 (38张)</button>
+              <button class="select-pill" data-value="mistakes">仅测错题本 (<span id="quizMistakeCount">0</span>张)</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">2. 答题模式</label>
+            <div class="mode-cards" id="quizModeGroup">
+              <button class="mode-card active" data-value="choice">
+                <div class="mode-title">四选一快速点选</div>
+                <div class="mode-desc">同类型智能干扰项，手机单手刷题最快</div>
+              </button>
+              <button class="mode-card" data-value="oral">
+                <div class="mode-title">真实口答自测</div>
+                <div class="mode-desc">不给选项，心里说出答案后翻开自评对错</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">3. 抽题数量</label>
+              <div class="pill-grid compact" id="quizCountGroup">
+                <button class="select-pill" data-value="5">5题(极速体检)</button>
+                <button class="select-pill active" data-value="10">10题(标准)</button>
+                <button class="select-pill" data-value="20">20题(强化)</button>
+                <button class="select-pill" data-value="999">全部刷完</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">4. 单题限时</label>
+              <div class="pill-grid compact" id="quizTimerGroup">
+                <button class="select-pill active" data-value="0">不限时</button>
+                <button class="select-pill" data-value="5">5秒(常规)</button>
+                <button class="select-pill" data-value="3">3秒(高压)</button>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn-primary btn-lg full-width" id="startQuizBtn">开始模拟体检</button>
+        </div>
+
+        <div id="quizRunView" class="quiz-run-wrap hidden"></div>
+        <div id="quizResultView" class="quiz-result-wrap hidden"></div>
+      </section>
+
+      <!-- ==================== TAB 3: 图谱背诵库 ==================== -->
+      <section id="tab-gallery" class="tab-panel">
+        <div class="gallery-toolbar">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input type="search" id="gallerySearch" placeholder="搜答案/特征/页码（如 69、牛、P12、紫底）" autocomplete="off" />
+          </div>
+          <label class="mask-switch">
+            <input type="checkbox" id="galleryHideAnswers" />
+            <span>遮答案自测</span>
+          </label>
+        </div>
+
+        <div class="deck-scroll" id="galleryFilterChips">
+          <button class="chip active" data-filter="all">全部(96)</button>
+          <button class="chip" data-filter="both">五/六版共有(17)</button>
+          <button class="chip" data-filter="v6">仅第6版(31)</button>
+          <button class="chip" data-filter="v5">仅第5版(48)</button>
+          <button class="chip" data-filter="number">数字(50)</button>
+          <button class="chip" data-filter="shape">图形(21)</button>
+          <button class="chip" data-filter="animal">动物物品(20)</button>
+          <button class="chip" data-filter="color">单色(5)</button>
+          <button class="chip" data-filter="hard">困难(38)</button>
+          <button class="chip" data-filter="mistakes">错题本</button>
+          <button class="chip" data-filter="unmastered">未熟记</button>
+          <button class="chip" data-filter="mastered">已熟记</button>
+        </div>
+
+        <div class="gallery-meta-row">
+          <span id="galleryCountText">显示 96 张图谱</span>
+          <span class="muted small">点击任意图谱可放大、开启色弱显影滤镜或记口诀</span>
+        </div>
+
+        <div class="plate-grid" id="galleryGrid"></div>
+      </section>
+
+      <!-- ==================== TAB 4: 易混对比 & 进度 ==================== -->
+      <section id="tab-traps" class="tab-panel">
+        <!-- Progress Overview -->
+        <div class="stats-card" id="statsOverview"></div>
+
+        <!-- Confusable Groups -->
+        <div class="section-head" style="margin-top: 20px;">
+          <h2>高危易混图谱对比专区</h2>
+          <p class="muted">把长得最像、红绿色弱最容易背混的图摆在一起对比，一眼记住差别</p>
+        </div>
+        <div id="confusableList" class="confusable-list"></div>
+
+        <!-- Data backup / Reset -->
+        <div class="data-card">
+          <h3>数据与去重说明</h3>
+          <p class="muted small">
+            本应用整合了俞自萍第五版（65张）与第六版（48张），经逐张视觉比对去除了 <strong>17 张完全重复的同源图谱</strong>（优先保留清晰度更高的第六版扫描图并标注“五/六版共有”），同时修正了原答案表中的 2 处 Excel 日期误转（5版P12 应为 <code>2/9</code>、6版P39 应为 <code>5/8</code>），共计 <strong>96 张</strong>独立图谱。所有记忆进度与自建口诀均保存在本机浏览器中。
+          </p>
+          <div class="data-actions">
+            <button class="btn-outline" id="exportDataBtn">导出进度/口诀</button>
+            <button class="btn-outline" id="importDataBtn">导入进度</button>
+            <input type="file" id="importFileInput" accept=".json" class="hidden" />
+            <button class="btn-danger-ghost" id="resetProgressBtn">清空学习记录</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="mobile-tabbar" aria-label="底部导航">
+      <button class="tab-item active" data-tab="flashcard">
+        <span class="tab-ico" aria-hidden="true">🃏</span>
+        <span>闪卡速记</span>
+      </button>
+      <button class="tab-item" data-tab="quiz">
+        <span class="tab-ico" aria-hidden="true">⏱</span>
+        <span>模拟体检</span>
+      </button>
+      <button class="tab-item" data-tab="gallery">
+        <span class="tab-ico" aria-hidden="true">▦</span>
+        <span>图谱背诵</span>
+      </button>
+      <button class="tab-item" data-tab="traps">
+        <span class="tab-ico" aria-hidden="true">⚡</span>
+        <span>易混/进度</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Study Detail Modal -->
+  <div class="modal-backdrop hidden" id="studyModal" role="dialog" aria-modal="true" aria-labelledby="modalAnswerTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-nav-info" id="modalIndexInfo">1 / 96</div>
+        <button class="icon-btn" id="closeModalBtn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data/plates.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
