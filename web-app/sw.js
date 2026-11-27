@@ -4,9 +4,9 @@ const IMG_CACHE = 'color-vision-imgs-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './data/plates.js',
+  './styles.css?v=3',
+  './app.js?v=3',
+  './data/plates.js?v=3',
   './manifest.json'
 ];
 
