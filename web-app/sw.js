@@ -1,4 +1,4 @@
-const APP_CACHE = 'color-vision-app-v2';
+const APP_CACHE = 'color-vision-app-v3';
 const IMG_CACHE = 'color-vision-imgs-v2';
 
 const CORE_ASSETS = [

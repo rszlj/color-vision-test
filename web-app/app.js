@@ -543,18 +543,142 @@
     return PLATES.slice();
   }
 
-  function buildChoiceOptions(targetPlate) {
-    const sameCat = PLATES.filter(p => p.category === targetPlate.category && p.answer !== targetPlate.answer);
-    const uniqueAnswers = [];
-    const seen = new Set([targetPlate.answer]);
-    for (const p of shuffle(sameCat)) {
-      if (!seen.has(p.answer)) {
-        seen.add(p.answer);
-        uniqueAnswers.push(p.answer);
-      }
-      if (uniqueAnswers.length === 3) break;
+  function getAnswerPattern(plate) {
+    const a = plate.answer;
+    if (plate.category === 'number') {
+      if (/^\d{3}\/\d{3}$/.test(a)) return 'num_3slash3';
+      if (/^\d\/\d$/.test(a)) return 'num_1slash1';
+      return `num_${a.length}d`;
     }
-    return shuffle([targetPlate.answer, ...uniqueAnswers]);
+    if (plate.category === 'shape') {
+      return `shape_${a.split('/').length}`;
+    }
+    if (plate.category === 'animal') {
+      if (a.includes('/')) return 'animal_slash';
+      const objects = new Set(['壶', '眼镜', '杯', '伞']);
+      return objects.has(a) ? 'object_plain' : 'animal_plain';
+    }
+    return plate.category;
+  }
+
+  function sharedCharCount(a, b) {
+    const setB = new Set(b.split(''));
+    let n = 0;
+    for (const ch of new Set(a.split(''))) {
+      if (setB.has(ch)) n++;
+    }
+    return n;
+  }
+
+  function buildChoiceOptions(targetPlate) {
+    const ans = targetPlate.answer;
+    const pat = getAnswerPattern(targetPlate);
+    const chosen = [];
+    const seen = new Set([ans]);
+
+    // Avoid pairing near-synonyms like 鱼 and 金鱼 as wrong options for each other
+    const forbidden = new Set();
+    if (ans === '鱼') forbidden.add('金鱼');
+    if (ans === '金鱼') forbidden.add('鱼');
+
+    const addFrom = (arr, limit) => {
+      for (const item of arr) {
+        if (chosen.length >= (limit || 3)) break;
+        if (!item || seen.has(item) || forbidden.has(item)) continue;
+        seen.add(item);
+        chosen.push(item);
+      }
+    };
+
+    const samePatternReal = Array.from(new Set(
+      PLATES.filter(p => getAnswerPattern(p) === pat && p.answer !== ans).map(p => p.answer)
+    ));
+
+    if (pat === 'num_3slash3') {
+      // Always keep the other real 6-digit slash plate + deceptive 6-digit slash lookalikes
+      addFrom(shuffle(samePatternReal), 1);
+      const synthetic33 = [
+        '869/022', '896/025', '890/028', '899/028',
+        '629/982', '681/929', '691/928', '621/986'
+      ];
+      // Prioritize lookalikes sharing the same leading digit for maximum deception
+      const sameLead = shuffle(synthetic33.filter(s => s[0] === ans[0]));
+      const otherLead = shuffle(synthetic33.filter(s => s[0] !== ans[0]));
+      addFrom(sameLead, 3);
+      addFrom(otherLead, 3);
+    } else if (pat === 'num_1slash1') {
+      const [l, r] = ans.split('/');
+      const rev = `${r}/${l}`;
+      const synth11 = [rev, '6/9', '8/5', '9/0', '2/6', '5/6', '0/6', '8/3'];
+      const priority = shuffle(samePatternReal.filter(s => sharedCharCount(s, ans) >= 2));
+      addFrom(priority, 2);
+      addFrom(shuffle(samePatternReal), 2);
+      addFrom(shuffle(synth11), 3);
+      addFrom(shuffle(samePatternReal), 3);
+    } else if (pat === 'num_1d') {
+      addFrom(shuffle(['6', '8', '0', '5', '3', '2']), 3);
+    } else if (pat === 'num_2d') {
+      const rev = ans.split('').reverse().join('');
+      const tier1 = shuffle(samePatternReal.filter(s => s === rev || sharedCharCount(s, ans) >= 1));
+      addFrom(tier1, 3);
+      addFrom(shuffle(samePatternReal), 3);
+    } else if (pat === 'num_3d') {
+      // Prioritize 3-digit numbers sharing the exact same middle digit or >=2 digits
+      const sameMid = shuffle(samePatternReal.filter(s => s[1] === ans[1]));
+      const closeDigits = shuffle(samePatternReal.filter(s => s[1] !== ans[1] && sharedCharCount(s, ans) >= 2));
+      addFrom(sameMid, 2);
+      addFrom(closeDigits, 3);
+      addFrom(shuffle(samePatternReal), 3);
+    } else if (pat === 'num_4d') {
+      addFrom(shuffle(samePatternReal), 3);
+    } else if (pat === 'shape_3') {
+      addFrom(shuffle(['○/△/○', '△/□/△', '□/○/□', '△/○/□', '○/□/○']), 3);
+    } else if (pat === 'shape_2') {
+      const rev = ans.split('/').reverse().join('/');
+      if (samePatternReal.includes(rev)) addFrom([rev], 1);
+      const shareOne = shuffle(samePatternReal.filter(s => sharedCharCount(s, ans) >= 2));
+      addFrom(shareOne, 3);
+      addFrom(shuffle(samePatternReal), 3);
+    } else if (pat === 'shape_1') {
+      addFrom(shuffle(samePatternReal), 2);
+      addFrom(shuffle(['△', '□', '◇', '☆', '○', '两颗星星']), 3);
+    } else if (pat === 'animal_slash') {
+      addFrom(shuffle(['△/剪刀', '□/剪刀', '○/雨伞', '○/茶壶', '☆/剪刀']), 3);
+    } else if (pat === 'object_plain') {
+      addFrom(shuffle(samePatternReal), 3);
+      addFrom(shuffle(['剪刀', '钟表']), 3);
+    } else if (pat === 'animal_plain') {
+      // Prioritize plates in the exact same confusableGroup (e.g., 牛↔羊, 鱼↔鹅, 鸽子↔狗)
+      if (targetPlate.confusableGroup) {
+        const groupPeers = shuffle(
+          PLATES
+            .filter(p => p.confusableGroup === targetPlate.confusableGroup && p.answer !== ans)
+            .map(p => p.answer)
+        );
+        addFrom(groupPeers, 2);
+      }
+      addFrom(shuffle(samePatternReal), 3);
+    } else if (pat === 'color') {
+      const pairs = {
+        '单色图-红色': ['单色图-绿色', '单色图-黄色'],
+        '单色图-绿色': ['单色图-红色', '单色图-黄色'],
+        '单色图-蓝色': ['单色图-紫色', '单色图-绿色'],
+        '单色图-紫色': ['单色图-蓝色', '单色图-红色'],
+        '单色图-黄色': ['单色图-绿色', '单色图-红色']
+      };
+      addFrom(shuffle(pairs[ans] || []), 2);
+      addFrom(shuffle(samePatternReal), 3);
+    } else {
+      addFrom(shuffle(samePatternReal), 3);
+    }
+
+    // Final safety fallback if ever short of 3
+    if (chosen.length < 3) {
+      const fallback = shuffle(PLATES.filter(p => p.category === targetPlate.category).map(p => p.answer));
+      addFrom(fallback, 3);
+    }
+
+    return shuffle([ans, ...chosen.slice(0, 3)]);
   }
 
   function startQuiz(customList) {
