@@ -2,6 +2,7 @@
   'use strict';
 
   const PLATES = window.PLATES_DATA || [];
+  const PLATES_BY_ID = Object.fromEntries(PLATES.map(p => [p.id, p]));
   const CONFUSABLE_GROUPS = window.CONFUSABLE_GROUPS || [];
   const STORAGE_KEY = 'driver_color_vision_trainer_v1';
 
@@ -26,6 +27,19 @@
   ];
 
   // ==================== Persistent State ====================
+  function normalizeFavorites(rawFavs) {
+    if (!Array.isArray(rawFavs)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const id of rawFavs) {
+      if (PLATES_BY_ID[id] && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -34,6 +48,7 @@
         return {
           status: parsed.status || {},       // plateId -> 'mastered' | 'fuzzy' | 'mistake'
           notes: parsed.notes || {},         // plateId -> string
+          favorites: normalizeFavorites(parsed.favorites),
           stats: parsed.stats || { reviewedToday: 0, lastDate: todayStr(), examsTaken: 0, bestScore: 0 }
         };
       }
@@ -41,8 +56,41 @@
     return {
       status: {},
       notes: {},
+      favorites: [],
       stats: { reviewedToday: 0, lastDate: todayStr(), examsTaken: 0, bestScore: 0 }
     };
+  }
+
+  function isFavorite(plateId) {
+    return appState.favorites.includes(plateId);
+  }
+
+  function getFavoritePlates() {
+    return appState.favorites.map(id => PLATES_BY_ID[id]).filter(Boolean);
+  }
+
+  function toggleFavorite(plateId, silent) {
+    const idx = appState.favorites.indexOf(plateId);
+    let added = false;
+    if (idx >= 0) {
+      appState.favorites.splice(idx, 1);
+      if (!silent) showToast('已移出收藏夹');
+    } else {
+      appState.favorites.push(plateId);
+      added = true;
+      if (!silent) showToast(`已收藏（排在第 ${appState.favorites.length} 位）`);
+    }
+    saveState();
+    return added;
+  }
+
+  function moveFavorite(fromIdx, toIdx) {
+    const len = appState.favorites.length;
+    if (fromIdx < 0 || fromIdx >= len || toIdx < 0 || toIdx >= len || fromIdx === toIdx) return false;
+    const [moved] = appState.favorites.splice(fromIdx, 1);
+    appState.favorites.splice(toIdx, 0, moved);
+    saveState();
+    return true;
   }
 
   function todayStr() {
@@ -191,12 +239,19 @@
   function updateGlobalCounters() {
     const masteredCount = PLATES.filter(p => appState.status[p.id] === 'mastered').length;
     const mistakeCount = PLATES.filter(p => appState.status[p.id] === 'mistake').length;
+    const favCount = appState.favorites.length;
     const headerEl = document.getElementById('headerMasteredText');
     if (headerEl) headerEl.textContent = `已熟记 ${masteredCount}/${PLATES.length}`;
     const dm = document.getElementById('deckMistakeCount');
     if (dm) dm.textContent = String(mistakeCount);
     const qm = document.getElementById('quizMistakeCount');
     if (qm) qm.textContent = String(mistakeCount);
+    const df = document.getElementById('deckFavCount');
+    if (df) df.textContent = String(favCount);
+    const qf = document.getElementById('quizFavCount');
+    if (qf) qf.textContent = String(favCount);
+    const gf = document.getElementById('galleryFavCount');
+    if (gf) gf.textContent = String(favCount);
   }
 
   // ==================== Navigation ====================
@@ -253,6 +308,7 @@
       }
     } else {
       if (flashDeck === 'all') list = PLATES.slice();
+      else if (flashDeck === 'favorites') list = getFavoritePlates();
       else if (flashDeck === 'both') list = PLATES.filter(p => p.editionGroup === 'both');
       else if (flashDeck === 'mistakes') list = PLATES.filter(p => appState.status[p.id] === 'mistake');
       else if (flashDeck === 'hard') list = PLATES.filter(p => p.difficulty === 'hard');
@@ -271,10 +327,15 @@
 
     if (!flashQueue.length) {
       infoEl.textContent = '0 / 0';
+      const emptyMsg = flashDeck === 'mistakes'
+        ? '太棒了，你的错题本目前是空的！去刷一下“智能待背”或“模拟体检”吧。'
+        : flashDeck === 'favorites'
+          ? '收藏夹还是空的！在闪卡、图谱背诵或模拟测试中点击“☆ 收藏”，还可以在图谱背诵→收藏夹里自由拖拽调整背诵顺序。'
+          : '请切换其他分组继续背诵。';
       stage.innerHTML = `
         <div class="empty-state">
           <h3>当前分组暂无图谱</h3>
-          <p class="small">${flashDeck === 'mistakes' ? '太棒了，你的错题本目前是空的！去刷一下“智能待背”或“模拟体检”吧。' : '请切换其他分组继续背诵。'}</p>
+          <p class="small">${emptyMsg}</p>
           <button class="btn-primary" id="emptyBackToSmartBtn">切换到智能待背</button>
         </div>
       `;
@@ -309,6 +370,7 @@
 
     const plate = flashQueue[flashIndex];
     const personalNote = appState.notes[plate.id] || '';
+    const faved = isFavorite(plate.id);
     infoEl.textContent = `第 ${flashIndex + 1} / ${flashQueue.length} 张 · ${CATEGORY_LABELS[plate.category]}`;
 
     stage.innerHTML = `
@@ -317,7 +379,9 @@
           <div class="badge-row">
             ${editionBadgesHtml(plate)}
           </div>
-          <span class="badge">${CATEGORY_LABELS[plate.category]}</span>
+          <button type="button" class="fav-btn ${faved ? 'active' : ''}" id="flashFavBtn" title="收藏/取消收藏">
+            ${faved ? '★ 已收藏' : '☆ 收藏'}
+          </button>
         </div>
 
         <div class="plate-frame flash-img-wrap" id="flashImgTap" title="点击显示/隐藏答案">
@@ -379,6 +443,17 @@
     `;
 
     // Bind events
+    document.getElementById('flashFavBtn').addEventListener('click', () => {
+      toggleFavorite(plate.id);
+      if (flashDeck === 'favorites' && !isFavorite(plate.id)) {
+        flashQueue.splice(flashIndex, 1);
+        if (flashIndex >= flashQueue.length) flashIndex = Math.max(0, flashQueue.length - 1);
+        flashRevealed = false;
+        flashFilter = 'none';
+      }
+      renderFlashcard();
+    });
+
     document.getElementById('flashImgTap').addEventListener('click', () => {
       flashRevealed = !flashRevealed;
       if (!flashRevealed) flashFilter = 'none';
@@ -539,6 +614,7 @@
     if (scope === 'v6') return PLATES.filter(p => p.editionGroup === 'v6' || p.editionGroup === 'both');
     if (scope === 'v5') return PLATES.filter(p => p.editionGroup === 'v5' || p.editionGroup === 'both');
     if (scope === 'hard') return PLATES.filter(p => p.difficulty === 'hard');
+    if (scope === 'favorites') return getFavoritePlates();
     if (scope === 'mistakes') return PLATES.filter(p => appState.status[p.id] === 'mistake');
     return PLATES.slice();
   }
@@ -685,7 +761,12 @@
     stopQuizTimer();
     let pool = customList ? customList.slice() : getScopedPlates(quizConfig.scope);
     if (!pool.length) {
-      showToast(quizConfig.scope === 'mistakes' ? '错题本为空，请先选择其他题库' : '当前范围暂无题目');
+      const msg = quizConfig.scope === 'mistakes'
+        ? '错题本为空，请先选择其他题库'
+        : quizConfig.scope === 'favorites'
+          ? '收藏夹为空，请先收藏几张图谱'
+          : '当前范围暂无题目';
+      showToast(msg);
       return;
     }
     pool = shuffle(pool);
@@ -857,8 +938,15 @@
 
         ${s.answered ? `
           <div class="quiz-feedback ${isCorrectSelected ? 'ok' : 'bad'}">
-            <strong>${isCorrectSelected ? '✓ 回答正确！' : (s.timedOut ? '⏱ 超时！' : '✗ 答错了，已自动加入错题本')}</strong>
-            <span> 标准答案：<strong>${escapeHtml(plate.answer)}</strong>（${plate.sourcePages.join(' / ')}）</span>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <strong>${isCorrectSelected ? '✓ 回答正确！' : (s.timedOut ? '⏱ 超时！' : '✗ 答错了，已自动加入错题本')}</strong>
+                <span> 标准答案：<strong>${escapeHtml(plate.answer)}</strong>（${plate.sourcePages.join(' / ')}）</span>
+              </div>
+              <button type="button" class="fav-btn ${isFavorite(plate.id) ? 'active' : ''}" id="quizFavBtn">
+                ${isFavorite(plate.id) ? '★ 已收藏' : '☆ 收藏'}
+              </button>
+            </div>
             <div style="margin-top:5px;">💡 ${escapeHtml(plate.cue)}</div>
           </div>
           <div style="margin-top:12px;">
@@ -899,6 +987,13 @@
     }
 
     if (s.answered) {
+      const qFavBtn = document.getElementById('quizFavBtn');
+      if (qFavBtn) {
+        qFavBtn.addEventListener('click', () => {
+          toggleFavorite(plate.id);
+          renderQuizRun();
+        });
+      }
       document.getElementById('nextQuizBtn').addEventListener('click', () => {
         s.index++;
         loadQuizQuestion();
@@ -998,11 +1093,13 @@
   let galleryFilter = 'all';
   let galleryQuery = '';
   let galleryHideAnswers = false;
+  let favSortMode = false;
   let lastFilteredGallery = PLATES.slice();
 
   function getFilteredGallery() {
     const q = galleryQuery.trim().toLowerCase();
-    return PLATES.filter(p => {
+    const baseList = galleryFilter === 'favorites' ? getFavoritePlates() : PLATES;
+    return baseList.filter(p => {
       if (galleryFilter === 'both' && p.editionGroup !== 'both') return false;
       if (galleryFilter === 'v6' && p.editionGroup !== 'v6') return false;
       if (galleryFilter === 'v5' && p.editionGroup !== 'v5') return false;
@@ -1026,19 +1123,226 @@
     });
   }
 
+  function bindFavDragSort(listEl) {
+    if (!listEl) return;
+    listEl.querySelectorAll('.drag-handle').forEach(handle => {
+      handle.addEventListener('pointerdown', e => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const row = handle.closest('.fav-sort-row');
+        if (!row) return;
+        const fromIdx = parseInt(row.dataset.favIdx, 10);
+        if (Number.isNaN(fromIdx)) return;
+
+        e.preventDefault();
+        try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+        row.classList.add('dragging');
+        let targetIdx = fromIdx;
+
+        const clearOver = () => {
+          listEl.querySelectorAll('.fav-sort-row.drag-over').forEach(r => r.classList.remove('drag-over'));
+        };
+
+        const onMove = ev => {
+          const y = ev.clientY;
+          // Gentle edge auto-scroll on mobile/desktop while dragging
+          if (y < 90) window.scrollBy(0, -10);
+          else if (y > window.innerHeight - 90) window.scrollBy(0, 10);
+
+          const rows = Array.from(listEl.querySelectorAll('.fav-sort-row'));
+          let hovered = fromIdx;
+          for (let i = 0; i < rows.length; i++) {
+            const rect = rows[i].getBoundingClientRect();
+            const mid = rect.top + rect.height / 2;
+            if (y < mid) {
+              hovered = i;
+              break;
+            }
+            hovered = i;
+          }
+          if (hovered !== targetIdx) {
+            targetIdx = hovered;
+            clearOver();
+            if (targetIdx !== fromIdx && rows[targetIdx]) {
+              rows[targetIdx].classList.add('drag-over');
+            }
+          }
+        };
+
+        const onEnd = () => {
+          handle.removeEventListener('pointermove', onMove);
+          handle.removeEventListener('pointerup', onEnd);
+          handle.removeEventListener('pointercancel', onEnd);
+          row.classList.remove('dragging');
+          clearOver();
+          if (targetIdx !== fromIdx) {
+            moveFavorite(fromIdx, targetIdx);
+            showToast(`已移动到第 ${targetIdx + 1} 位`);
+            renderGallery();
+          }
+        };
+
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onEnd);
+        handle.addEventListener('pointercancel', onEnd);
+      });
+    });
+  }
+
+  function renderFavManageBar(totalFavs) {
+    const bar = document.getElementById('favManageBar');
+    if (!bar) return;
+    if (galleryFilter !== 'favorites') {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    if (totalFavs === 0) {
+      bar.innerHTML = `
+        <div class="fav-manage-info">★ 收藏夹支持自定义排序：点任意图谱右上角 ☆ 即可加入收藏</div>
+      `;
+      return;
+    }
+
+    const canSort = !galleryQuery.trim();
+    bar.innerHTML = `
+      <div class="fav-manage-info">
+        ${favSortMode && canSort
+          ? '⇅ 排序模式：按住左侧 ⋮⋮ 上下拖动，或点箭头/置顶调整顺序'
+          : `★ 已收藏 ${totalFavs} 张（按你的自定义顺序排列）`}
+      </div>
+      <div class="fav-manage-actions">
+        <button type="button" class="${favSortMode && canSort ? 'btn-primary' : 'btn-outline'}" id="toggleFavSortBtn" ${!canSort ? 'disabled title="清空搜索词后可调序"' : ''}>
+          ${favSortMode && canSort ? '✓ 完成排序' : '⇅ 调整顺序'}
+        </button>
+        <button type="button" class="btn-outline" id="studyFavOrderedBtn">按顺序刷闪卡</button>
+        <button type="button" class="btn-outline" id="quizFavShortcutBtn">仅测收藏夹</button>
+      </div>
+    `;
+
+    document.getElementById('toggleFavSortBtn').addEventListener('click', () => {
+      favSortMode = !favSortMode;
+      renderGallery();
+    });
+
+    document.getElementById('studyFavOrderedBtn').addEventListener('click', () => {
+      flashShuffle = false;
+      const shuffleEl = document.getElementById('flashShuffleToggle');
+      if (shuffleEl) shuffleEl.checked = false;
+      selectFlashDeck('favorites');
+      switchTab('flashcard');
+      showToast('已按收藏顺序载入闪卡');
+    });
+
+    document.getElementById('quizFavShortcutBtn').addEventListener('click', () => {
+      quizConfig.scope = 'favorites';
+      const scopeGroup = document.getElementById('quizScopeGroup');
+      if (scopeGroup) {
+        scopeGroup.querySelectorAll('[data-value]').forEach(b => {
+          b.classList.toggle('active', b.dataset.value === 'favorites');
+        });
+      }
+      document.getElementById('quizRunView').classList.add('hidden');
+      document.getElementById('quizResultView').classList.add('hidden');
+      document.getElementById('quizSetupView').classList.remove('hidden');
+      switchTab('quiz');
+      showToast('已选中“仅测收藏夹”，可直接开始');
+    });
+  }
+
   function renderGallery() {
     const list = getFilteredGallery();
     lastFilteredGallery = list;
-    document.getElementById('galleryCountText').textContent = `显示 ${list.length} / ${PLATES.length} 张图谱`;
+    const isFavView = galleryFilter === 'favorites';
+    const isSorting = isFavView && favSortMode && !galleryQuery.trim();
+
+    renderFavManageBar(appState.favorites.length);
+    document.getElementById('galleryCountText').textContent = isFavView
+      ? `收藏夹共 ${list.length} 张图谱`
+      : `显示 ${list.length} / ${PLATES.length} 张图谱`;
     const grid = document.getElementById('galleryGrid');
 
     if (!list.length) {
-      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>没有找到匹配的图谱</h3><p class="small">试试清空搜索关键词或切换筛选分类。</p></div>`;
+      grid.innerHTML = isFavView
+        ? `<div class="empty-state" style="grid-column:1/-1;"><h3>收藏夹还是空的</h3><p class="small">在图谱卡片右上角点 ☆，或在闪卡/模拟测试中点“☆ 收藏”，就能把重点图收进来并自由排序。</p><button class="btn-primary" id="favGoAllBtn">去图库挑选收藏</button></div>`
+        : `<div class="empty-state" style="grid-column:1/-1;"><h3>没有找到匹配的图谱</h3><p class="small">试试清空搜索关键词或切换筛选分类。</p></div>`;
+      const goAllBtn = document.getElementById('favGoAllBtn');
+      if (goAllBtn) {
+        goAllBtn.addEventListener('click', () => {
+          galleryFilter = 'all';
+          favSortMode = false;
+          document.querySelectorAll('#galleryFilterChips .chip').forEach(c => c.classList.toggle('active', c.dataset.filter === 'all'));
+          renderGallery();
+        });
+      }
+      return;
+    }
+
+    if (isSorting) {
+      grid.innerHTML = `
+        <div class="fav-sort-list" id="favSortList">
+          ${list.map((p, idx) => `
+            <div class="fav-sort-row" data-fav-idx="${idx}" data-plate-id="${p.id}">
+              <div class="drag-handle" title="按住上下拖动调序" aria-label="拖动排序">⋮⋮</div>
+              <div class="sort-rank">#${idx + 1}</div>
+              <div class="plate-frame sort-thumb" data-open-idx="${idx}">
+                <img class="plate-img" src="${p.image}" alt="${galleryHideAnswers ? '测试图谱' : escapeHtml(p.answer)}" loading="lazy" decoding="async" />
+                <div class="corner-mask ${galleryHideAnswers ? '' : 'gallery-answer'}">
+                  ${galleryHideAnswers ? '隐藏' : escapeHtml(p.answer)}
+                </div>
+              </div>
+              <div class="sort-meta" data-open-idx="${idx}">
+                <div class="sort-answer">${galleryHideAnswers ? '答案已隐藏' : escapeHtml(p.answer)}</div>
+                <div class="sort-sub">${escapeHtml(p.sourcePages.join(' · '))}</div>
+              </div>
+              <div class="sort-controls">
+                <button type="button" class="sort-ctrl-btn" data-act="top" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="置顶">⤒</button>
+                <button type="button" class="sort-ctrl-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+                <button type="button" class="sort-ctrl-btn" data-act="down" data-idx="${idx}" ${idx === list.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+                <button type="button" class="sort-ctrl-btn remove" data-act="remove" data-idx="${idx}" title="移出收藏">✕</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      const sortList = document.getElementById('favSortList');
+      bindFavDragSort(sortList);
+
+      sortList.querySelectorAll('[data-open-idx]').forEach(el => {
+        el.addEventListener('click', () => {
+          openStudyModal(lastFilteredGallery, parseInt(el.dataset.openIdx, 10));
+        });
+      });
+
+      sortList.querySelectorAll('.sort-ctrl-btn').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const idx = parseInt(btn.dataset.idx, 10);
+          const act = btn.dataset.act;
+          if (act === 'top') {
+            moveFavorite(idx, 0);
+            showToast('已置顶到第 1 位');
+          } else if (act === 'up') {
+            moveFavorite(idx, idx - 1);
+          } else if (act === 'down') {
+            moveFavorite(idx, idx + 1);
+          } else if (act === 'remove') {
+            toggleFavorite(list[idx].id);
+          }
+          renderGallery();
+        });
+      });
+
+      attachImgRetry(grid);
       return;
     }
 
     grid.innerHTML = list.map((p, idx) => {
       const st = appState.status[p.id];
+      const faved = isFavorite(p.id);
+      const favPos = isFavView ? appState.favorites.indexOf(p.id) + 1 : 0;
       const statusBadge = st === 'mastered'
         ? '<span class="tile-status-dot ok">✓熟记</span>'
         : st === 'mistake'
@@ -1047,6 +1351,8 @@
       return `
         <article class="plate-tile" data-gidx="${idx}">
           <div class="plate-frame">
+            ${favPos ? `<span class="fav-order-pill">#${favPos}</span>` : ''}
+            <button type="button" class="tile-fav-btn ${faved ? 'active' : ''}" data-fav-id="${p.id}" title="${faved ? '取消收藏' : '加入收藏'}" aria-label="${faved ? '取消收藏' : '加入收藏'}">${faved ? '★' : '☆'}</button>
             <img class="plate-img" src="${p.image}" alt="${galleryHideAnswers ? '测试图谱' : escapeHtml(p.answer)}" loading="lazy" decoding="async" />
             <div class="corner-mask ${galleryHideAnswers ? '' : 'gallery-answer'}">
               ${galleryHideAnswers ? '点击核对' : escapeHtml(p.answer)}
@@ -1061,6 +1367,14 @@
       `;
     }).join('');
 
+    grid.querySelectorAll('.tile-fav-btn').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        toggleFavorite(btn.dataset.favId);
+        renderGallery();
+      });
+    });
+
     grid.querySelectorAll('.plate-tile').forEach(tile => {
       tile.addEventListener('click', () => {
         const idx = parseInt(tile.dataset.gidx, 10);
@@ -1074,6 +1388,7 @@
   document.querySelectorAll('#galleryFilterChips .chip').forEach(chip => {
     chip.addEventListener('click', () => {
       galleryFilter = chip.dataset.filter;
+      if (galleryFilter !== 'favorites') favSortMode = false;
       document.querySelectorAll('#galleryFilterChips .chip').forEach(c => c.classList.toggle('active', c === chip));
       renderGallery();
     });
@@ -1194,6 +1509,7 @@
           appState = {
             status: parsed.status || {},
             notes: parsed.notes || {},
+            favorites: normalizeFavorites(parsed.favorites),
             stats: parsed.stats || appState.stats
           };
           saveState();
@@ -1211,10 +1527,11 @@
   });
 
   document.getElementById('resetProgressBtn').addEventListener('click', () => {
-    if (!confirm('确定要清空所有“已熟记”、“错题本”和自建口诀记录吗？')) return;
+    if (!confirm('确定要清空所有“已熟记”、“错题本”、“收藏夹”和自建口诀记录吗？')) return;
     appState = {
       status: {},
       notes: {},
+      favorites: [],
       stats: { reviewedToday: 0, lastDate: todayStr(), examsTaken: 0, bestScore: 0 }
     };
     saveState();
@@ -1270,6 +1587,9 @@
           <div class="answer-value" id="modalAnswerTitle">${escapeHtml(plate.answer)}</div>
         </div>
         <div class="badge-row">
+          <button class="btn-outline" id="modalToggleFavBtn" style="${isFavorite(plate.id) ? 'background:#fffbeb;color:#b45309;border-color:#f59e0b;' : ''}">
+            ${isFavorite(plate.id) ? '★ 已收藏' : '☆ 收藏'}
+          </button>
           <button class="btn-outline" id="modalToggleMasterBtn" style="${st === 'mastered' ? 'background:var(--ok-soft);color:var(--ok);border-color:var(--ok-border);' : ''}">
             ${st === 'mastered' ? '✓ 已熟记' : '标为熟记'}
           </button>
@@ -1301,6 +1621,11 @@
         modalFilter = btn.dataset.filterId;
         renderStudyModal();
       });
+    });
+
+    document.getElementById('modalToggleFavBtn').addEventListener('click', () => {
+      toggleFavorite(plate.id);
+      renderStudyModal();
     });
 
     document.getElementById('modalToggleMasterBtn').addEventListener('click', () => {

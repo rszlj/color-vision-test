@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>驾考色弱图谱速记 · 俞自萍五/六版去重版</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- SVG Color-Assist Filters for Color-Weakness Visualization (works offline & on mobile) -->
@@ -78,6 +78,7 @@
         <div class="deck-bar">
           <div class="deck-scroll" id="flashDeckChips">
             <button class="chip active" data-deck="smart">智能待背</button>
+            <button class="chip" data-deck="favorites">★ 收藏夹(<span id="deckFavCount">0</span>)</button>
             <button class="chip" data-deck="both">五/六版共有(17)</button>
             <button class="chip" data-deck="mistakes">错题本(<span id="deckMistakeCount">0</span>)</button>
             <button class="chip" data-deck="hard">困难图(38)</button>
@@ -117,6 +118,7 @@
               <button class="select-pill" data-value="v6">第六版全套 (48张)</button>
               <button class="select-pill" data-value="v5">第五版全套 (65张)</button>
               <button class="select-pill" data-value="hard">困难易混专攻 (38张)</button>
+              <button class="select-pill" data-value="favorites">仅测收藏夹 (<span id="quizFavCount">0</span>张)</button>
               <button class="select-pill" data-value="mistakes">仅测错题本 (<span id="quizMistakeCount">0</span>张)</button>
             </div>
           </div>
@@ -177,6 +179,7 @@
 
         <div class="deck-scroll" id="galleryFilterChips">
           <button class="chip active" data-filter="all">全部(96)</button>
+          <button class="chip" data-filter="favorites">★ 收藏夹(<span id="galleryFavCount">0</span>)</button>
           <button class="chip" data-filter="both">五/六版共有(17)</button>
           <button class="chip" data-filter="v6">仅第6版(31)</button>
           <button class="chip" data-filter="v5">仅第5版(48)</button>
@@ -194,6 +197,8 @@
           <span id="galleryCountText">显示 96 张图谱</span>
           <span class="muted small">点击任意图谱可放大、开启色弱显影滤镜或记口诀</span>
         </div>
+
+        <div id="favManageBar" class="fav-manage-bar hidden"></div>
 
         <div class="plate-grid" id="galleryGrid"></div>
       </section>
@@ -275,7 +280,7 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data/plates.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="data/plates.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

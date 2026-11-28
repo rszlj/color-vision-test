@@ -1,12 +1,12 @@
-const APP_CACHE = 'color-vision-app-v3';
+const APP_CACHE = 'color-vision-app-v4';
 const IMG_CACHE = 'color-vision-imgs-v2';
 
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=3',
-  './app.js?v=3',
-  './data/plates.js?v=3',
+  './styles.css?v=4',
+  './app.js?v=4',
+  './data/plates.js?v=4',
   './manifest.json'
 ];
 
